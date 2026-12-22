@@ -598,6 +598,8 @@ export interface SyncPullEntry {
     | 'keep-remote'
     /** 别处删过了、远端这份比那次删除更旧：不拉回来（见 `SyncDeletedEntry`）。 */
     | 'deleted'
+    /** 目标目录落在「不同步的工作区」里（`sync.excludeWorkspaces`）：这台机器不收这一条。 */
+    | 'excluded'
   /** 落选的本机那份也要留（「两份都保留」那一档）：应用时落成一条新会话。 */
   keepLoser?: true
   reason?: string
@@ -656,6 +658,12 @@ export interface SyncPlan {
   deletedIds?: string[]
   /** 本机判为空白、这次不参与同步的会话 id（界面只拿它说一句"跳过 N 条"）。 */
   blank: string[]
+  /**
+   * 落在「不同步的工作区」里的本机会话 id（老宿主没有这一项）。
+   *
+   * 与 `blank` 一样不进那几张表：它们不是"这次决定不动"，而是"这块目录本来就不参与"。
+   */
+  excluded?: string[]
   bytesIn: number
   bytesOut: number
   localCount: number

@@ -157,12 +157,20 @@ export function SyncConfigForm({
   t,
   onSaved,
   remoteCwds = [],
+  localCwds = [],
   machineDefault,
 }: {
   t: Translate
   onSaved?: () => void
   /** 上次同步的计划里见过的远端 cwd：给"远端"那一栏当候选，省得手抄一条长路径。 */
   remoteCwds?: readonly string[]
+  /**
+   * 本机见过的 cwd（这台机器上的工作区目录）：给「不同步的工作区」那一栏当候选。
+   *
+   * 与 `remoteCwds` 分开两份：两栏问的不是同一件事——一栏是"别人记下的路径"，一栏是"我这台机器上的目录"。
+   * 混成一份候选，用户很可能把别的机器的盘符填进排除表，那一条在这儿永远匹配不上。
+   */
+  localCwds?: readonly string[]
   /**
    * 机器名那一栏的**缺省值**（宿主解析出来的：没配就是主机名）。
    *
@@ -202,7 +210,8 @@ export function SyncConfigForm({
   const section = syncSectionOf(snapshot)
   React.useEffect(() => {
     setDraft((current) => current ?? draftFrom(syncSectionOf(api?.getSnapshot())))
-  }, [api, section.url, section.machineId, section.username, section.timeoutMs, section.mapping])
+    // 依赖里带着 `excludeWorkspaces`：磁盘上那一项变了（这一份或别的窗口改的），没草稿的时侯草稿要跟着走。
+  }, [api, section.url, section.machineId, section.username, section.timeoutMs, section.mapping, section.excludeWorkspaces])
 
   // 密码写进哪个引用名由**插件配置**决定（表单上没有那一栏，与官方那些要密钥的卡片同一个标准：
   // 卡片问"密码是什么"，"放在哪个名字下"是配置的事）。配置里换了引用名，下一帧就按新名字问状态。
@@ -270,6 +279,22 @@ export function SyncConfigForm({
     setFailed(false)
     clearTest()
     setDraft({ ...view, mapping: view.mapping.filter((_row, at) => at !== index) })
+  }
+  /** 改第 n 个排除目录（只动草稿，保存才写）。 */
+  const editExclude = (index: number, text: string): void => {
+    setFailed(false)
+    clearTest()
+    setDraft({ ...view, exclude: view.exclude.map((row, at) => (at === index ? text : row)) })
+  }
+  const addExclude = (): void => {
+    setFailed(false)
+    clearTest()
+    setDraft({ ...view, exclude: [...view.exclude, ''] })
+  }
+  const removeExclude = (index: number): void => {
+    setFailed(false)
+    clearTest()
+    setDraft({ ...view, exclude: view.exclude.filter((_row, at) => at !== index) })
   }
   const editPassword = (text: string): void => {
     setFailed(false)
@@ -446,6 +471,54 @@ export function SyncConfigForm({
           {/* 加一行空映射：动作行上的动作，走官方 outline。 */}
           <Button variant="outline" size="sm" onClick={addMapping}>
             {t('sync.map.add')}
+          </Button>
+        </div>
+      </div>
+
+      {/*
+       * 「不同步的工作区」：紧跟在映射表后面，因为两者回答的是同一类问题——"哪些目录参与"（映射是"远端那个
+       * 目录落到本机哪儿"，这一栏是"本机这块目录根本不参与"）。
+       *
+       * 让它**按本机路径填**而不是选一台机器的某个工作区：排除是每台机器自己的事（`E:\R9000X` 只在那台
+       * 机器上存在），列表里摆一份"别的机器的工作区"只会让用户以为改了这里两台都会变。
+       */}
+      <div className="dsm-settingColumn">
+        <span className="dsm-settingText">
+          <span className="dsm-settingLabel">{t('sync.field.exclude')}</span>
+          <span className="dsm-settingNote">{t('sync.field.excludeHint')}</span>
+        </span>
+        {view.exclude.length === 0 && <span className="dsm-settingNote">{t('sync.field.excludeEmpty')}</span>}
+        {view.exclude.length > 0 && (
+          <div className="dsm-mapRows">
+            {view.exclude.map((row, index) => (
+              <div className="dsm-mapRow" key={index}>
+                <Input
+                  className="dsm-settingInput"
+                  type="text"
+                  list={localCwds.length > 0 ? 'dsm-excludeLocalCwds' : undefined}
+                  aria-label={t('sync.exclude.label', { line: index + 1 })}
+                  placeholder="D:\\dev\\scratch"
+                  value={row}
+                  onChange={(event) => editExclude(index, event.target.value)}
+                />
+                {/* 删掉这一行：只改草稿，不动已保存的配置。 */}
+                <Button variant="outline" size="sm" onClick={() => removeExclude(index)}>
+                  {t('sync.exclude.remove')}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+        {localCwds.length > 0 && (
+          <datalist id="dsm-excludeLocalCwds">
+            {localCwds.map((cwd) => (
+              <option key={cwd} value={cwd} />
+            ))}
+          </datalist>
+        )}
+        <div className="dsm-controls">
+          <Button variant="outline" size="sm" onClick={addExclude}>
+            {t('sync.exclude.add')}
           </Button>
         </div>
       </div>
