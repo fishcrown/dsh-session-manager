@@ -49,7 +49,12 @@ test('同步设置：排除表读得回来，容错到"不是表就当没有"', 
 
 test('同步设置：排除表写法归一（反斜杠、结尾斜杠、重复项、空行）', () => {
   assert.deepEqual(excludeValue(['  E:\\R9000X  ', '', '   ', 'E:/scratch/']), ['E:/R9000X', 'E:/scratch'])
-  assert.deepEqual(excludeValue(['E:/R9000X', 'e:/r9000x/']), ['E:/R9000X'], '同一个目录的两种写法只留一份')
+  assert.deepEqual(excludeValue(['E:/R9000X', 'E:\\R9000X\\']), ['E:/R9000X'], '只差分隔符与结尾斜杠的同一写法只留一份')
+  assert.deepEqual(
+    excludeValue(['E:/R9000X', 'e:/r9000x/']),
+    ['E:/R9000X', 'e:/r9000x'],
+    '大小写不同不去重：这一层不知道会存到哪台机器上，区分大小写的系统里它们是两个目录',
+  )
   assert.deepEqual(excludeValue(['C:\\']), ['C:/'], '盘根那个斜杠留着（`C:` 是"当前盘上的当前目录"）')
 })
 

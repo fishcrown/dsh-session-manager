@@ -16,11 +16,13 @@ import {
   pathsCaseInsensitive,
 } from '../../../src/operations/sync/settings.ts'
 import {
+  machineDirName,
   planSync,
   type RemoteLibrary,
   type RemoteSessionEntry,
   type SyncPlanInput,
 } from '../../../src/operations/sync/sync.ts'
+import { planTidy } from '../../../src/operations/sync/tidy.ts'
 import type { DiscoveredSession } from '../../../src/shared/library/discovery.ts'
 import type { FileFingerprint } from '../../../src/operations/sync/fingerprint.ts'
 
@@ -85,9 +87,14 @@ test('排除表：写法归一，空行丢掉，同一个目录写两遍只留�
     '反斜杠折成正斜杠、去掉首尾空白与结尾斜杠；空行不算一条',
   )
   assert.deepEqual(
-    normalizeExcludeWorkspaces(['E:/R9000X', 'e:\\R9000X\\']),
+    normalizeExcludeWorkspaces(['E:/R9000X', 'e:\\R9000X\\'], { caseInsensitive: true }),
     ['E:/R9000X'],
-    '同一个目录的两种写法只留第一次出现的那份',
+    'Windows / macOS 上大小写不同仍是同一个目录：只留第一次出现的那份',
+  )
+  assert.deepEqual(
+    normalizeExcludeWorkspaces(['E:/R9000X', 'e:\\R9000X\\'], { caseInsensitive: false }),
+    ['E:/R9000X', 'e:/R9000X'],
+    '区分大小写的系统上这两个目录都在：不能替用户吞掉一条，保留各自的写法',
   )
   assert.deepEqual(normalizeExcludeWorkspaces(['C:\\']), ['C:/'], '盘根也要能表达')
 })
@@ -226,4 +233,102 @@ test('算计划：跟着别处删的那一类也不碰排除表里的会话', ()
   assert.deepEqual(plan.deleted, [], '不跟着删')
   assert.deepEqual(plan.deletedIds, [])
   assert.deepEqual(plan.excluded, ['gone'])
+})
+
+// ── 整理远端的判据 ───────────────────────────────────────────────────────────
+
+/** 两台机器各一格：a 那格的条目在 b 那格有一份一样的或更全的副本，照常理该被整理掉。 */
+function tidyLibrary(): RemoteLibrary {
+  const entry = (id: string, sha: string, bytes: number, cwd?: string): Omit<RemoteSessionEntry, 'machine'> => ({
+    id,
+    createdAt: 1,
+    files: [{ version: 4, bytes, sha256: sha }],
+    ...(cwd === undefined ? {} : { cwd }),
+  })
+  return {
+    machines: ['robot-0', 'robot-a'],
+    entries: new Map(),
+    indexes: new Map([
+      [
+        machineDirName('robot-a'),
+        {
+          machineId: 'robot-a',
+          entries: [
+            entry('dup-excluded', 'same', 100, 'E:/R9000X/a'),
+            entry('superseded-excluded', 'old', 100, 'E:/R9000X/b'),
+            entry('by-id', 'same', 100, 'E:/elsewhere/c'),
+            entry('dup-normal', 'same', 100, 'E:/BaiduSyncdisk/DSH-Sync/d'),
+            entry('superseded-normal', 'old', 100, 'E:/R9000X-backup/e'),
+          ],
+        },
+      ],
+      [
+        machineDirName('robot-0'),
+        {
+          machineId: 'robot-0',
+          entries: [
+            entry('dup-excluded', 'same', 100),
+            entry('superseded-excluded', 'new', 200),
+            entry('by-id', 'same', 100),
+            entry('dup-normal', 'same', 100),
+            entry('superseded-normal', 'new', 200),
+          ],
+        },
+      ],
+    ]),
+    problems: [],
+  }
+}
+
+test('整理远端：排除表里的会话不改也不删，哪怕别的机器有一模一样或更全的副本', () => {
+  const library = tidyLibrary()
+  const options = { excludeWorkspaces: ['E:/R9000X'], caseInsensitivePaths: false }
+  const plan = planTidy(library, 'robot-a', options)
+  assert.deepEqual(
+    plan.entries.map((item) => [item.id, item.reason]),
+    [
+      ['by-id', 'duplicate'],
+      ['dup-normal', 'duplicate'],
+      ['superseded-normal', 'superseded'],
+    ],
+    '只有不在排除目录里的照常整理；E:/R9000X/a、/b 跳过，邻居 R9000X-backup 不跳过',
+  )
+  assert.equal(plan.entries.some((item) => item.id === 'dup-excluded' || item.id === 'superseded-excluded'), false)
+  // 同一次去重与比较都按调用方给的平台判据，不让两边各用一套。
+  const windows = planTidy(library, 'robot-a', {
+    excludeWorkspaces: ['e:/r9000x'],
+    caseInsensitivePaths: true,
+  })
+  assert.deepEqual(
+    windows.entries.map((item) => item.id),
+    ['by-id', 'dup-normal', 'superseded-normal'],
+    'Windows 上写法大小写不同照样认得出是同一个目录',
+  )
+})
+
+test('整理远端：这一轮被明定为排除的会话 id 也不动，即便索引条目的 cwd 不在排除表里', () => {
+  const library = tidyLibrary()
+  const plan = planTidy(library, 'robot-a', {
+    excludeIds: new Set(['by-id']),
+    caseInsensitivePaths: false,
+  })
+  assert.deepEqual(
+    plan.entries.map((item) => item.id),
+    ['dup-excluded', 'superseded-excluded', 'dup-normal', 'superseded-normal'],
+  )
+  assert.equal(plan.entries.some((item) => item.id === 'by-id'), false)
+})
+
+test('整理远端：不设排除时判据与原来一致', () => {
+  const plan = planTidy(tidyLibrary(), 'robot-a', { caseInsensitivePaths: false })
+  assert.deepEqual(
+    plan.entries.map((item) => [item.id, item.reason]),
+    [
+      ['dup-excluded', 'duplicate'],
+      ['superseded-excluded', 'superseded'],
+      ['by-id', 'duplicate'],
+      ['dup-normal', 'duplicate'],
+      ['superseded-normal', 'superseded'],
+    ],
+  )
 })

@@ -685,7 +685,7 @@ export const zh = {
   'sync.map.localLabel': '第 {line} 行的本机目录',
   'sync.field.exclude': '不同步的工作区',
   'sync.field.excludeHint':
-    '填这台机器上的目录；这些目录（连同子目录）里的会话不推送、不拉取，也不参与整理。别的机器上请各自配一遍。',
+    '填这台机器上的目录；这些目录（连同子目录）里的会话不推送、不拉取、不参与整理，也不补传附件。已经同步过去的版本仍留在远端，别的机器照旧拉得到；别的机器上请各自配一遍。',
   'sync.field.excludeEmpty': '还没有排除任何工作区：本机的会话都会参与同步。',
   'sync.exclude.add': '添加一行',
   'sync.exclude.remove': '删除',
@@ -1434,7 +1434,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'sync.map.localLabel': 'Local directory on row {line}',
   'sync.field.exclude': 'Workspaces left out of sync',
   'sync.field.excludeHint':
-    'Directories on this machine. Sessions inside them (subdirectories included) are neither pushed nor pulled, and stay out of tidy. Configure this separately on each machine.',
+    'Directories on this machine. Sessions inside them (subdirectories included) are not pushed, pulled, tidied or given attachment repair. Versions already synced stay on the remote and other machines can still pull them. Configure this separately on each machine.',
   'sync.field.excludeEmpty': 'Nothing left out yet: every local session takes part in sync.',
   'sync.exclude.add': 'Add a row',
   'sync.exclude.remove': 'Remove',

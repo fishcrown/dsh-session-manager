@@ -103,21 +103,27 @@ function unifyPath(path: string): string {
  * 归一化「不同步的工作区」那张表。
  *
  * 三件事：去掉首尾空白、统一分隔符与结尾分隔符（`E:\R9000X\` 与 `E:/R9000X` 是同一个目录）、丢掉空项与
- * 重复项。**不**做大小写折叠——折叠留给比较那一步（`isInExcludedWorkspace()`），这样表里的值还是用户
- * 自己写的那一份，界面上看到的就是配置里存的。
+ * 重复项。**不**改写大小写——表里的值还是用户自己写的那一份，界面上看到的就是配置里存的；判断两项是不是
+ * 同一个目录时按平台折叠大小写（`options.caseInsensitive`，缺省 `pathsCaseInsensitive()`）。
  *
  * 空项与重复项在这里**静默**吞掉而不报问题：界面上"加一行、还没填"是正常操作，把它变成一条 `problems`
  * 会让整份计划 `ok: false`（那时按钮就该拦下来了），为了一个正在编辑中的空行不值得。
  * @param raw 配置里的那一项（可能缺席、可能有空行）。
+ * @param options.caseInsensitive 去重时折叠大小写（缺省按平台；调用方已知道平台时应显式传入，别让同一次
+ *   计划里的去重与路径比较用两套判据）。
  * @returns 归一化后的目录表（保持书写顺序）。
  */
-export function normalizeExcludeWorkspaces(raw: readonly unknown[] | undefined): string[] {
+export function normalizeExcludeWorkspaces(
+  raw: readonly unknown[] | undefined,
+  options: { caseInsensitive?: boolean } = {},
+): string[] {
+  const fold = options.caseInsensitive ?? pathsCaseInsensitive()
   const roots: string[] = []
   const seen = new Set<string>()
   for (const item of raw ?? []) {
     const root = unifyPath(String(item))
     if (root === '') continue
-    const key = pathsCaseInsensitive() ? root.toLowerCase() : root
+    const key = fold ? root.toLowerCase() : root
     if (seen.has(key)) continue
     seen.add(key)
     roots.push(root)

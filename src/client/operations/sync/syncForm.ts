@@ -128,7 +128,9 @@ export function excludeRows(value: unknown): string[] {
  * 行 → 配置里的那一项：去掉首尾空白、丢掉空行、按归一的写法去重。
  *
  * 空行忽略（点了「添加一行」又改主意的用户不该因此存不下去）；同一个目录写两遍只留第一次出现的那一份，
- * 保留用户自己的拼写。
+ * 保留用户自己的拼写。只有归一后**逐字相同**才算重复——这里不知道保存后会在哪台机器上用，大小写不同的
+ * 两项在区分大小写的系统上是两个目录，折叠会吞掉用户正当的写法；Windows / macOS 上的同目录判定交给宿主
+ * 按平台做（`normalizeExcludeWorkspaces()` / `isInExcludedWorkspace()`）。
  * @param rows 草稿里的行。
  * @returns 要写进配置的目录表。
  */
@@ -138,7 +140,7 @@ export function excludeValue(rows: readonly string[]): string[] {
   for (const row of rows) {
     const root = excludePath(row)
     if (root === '') continue
-    const key = root.toLowerCase()
+    const key = root
     if (seen.has(key)) continue
     seen.add(key)
     roots.push(root)

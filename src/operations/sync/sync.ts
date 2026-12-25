@@ -505,8 +505,8 @@ export function planSync(input: SyncPlanInput): SyncPlan {
    * 大小写按平台折叠（`pathsCaseInsensitive`）：Windows 上 `E:\R9000X` 与 `e:\r9000x` 是同一个目录，
    * 不折叠就会出现"配了排除、实际没排除"这种静默泄漏。
    */
-  const excludeRoots = normalizeExcludeWorkspaces(input.excludeWorkspaces)
   const caseInsensitive = input.caseInsensitivePaths ?? pathsCaseInsensitive()
+  const excludeRoots = normalizeExcludeWorkspaces(input.excludeWorkspaces, { caseInsensitive })
   const excludedOf = (dir: string | undefined): boolean =>
     dir === undefined ? false : isInExcludedWorkspace(dir, excludeRoots, { caseInsensitive })
   const problems: string[] = []
@@ -1952,7 +1952,13 @@ export async function applyPreparedSync(
    * 整理远端：只算"自己那一格里多余的那些"，删的动作放在索引写完之后（见下面的注释）。预览那次不算它，
    * 那次不改远端；界面在预览里看到的数字由 `/sync` 那一侧按同一份远端索引算一遍。
    */
-  const tidyPlan = options.tidy === true ? planTidy(remote, deps.settings.machineId) : undefined
+  const tidyPlan =
+    options.tidy === true
+      ? planTidy(remote, deps.settings.machineId, {
+          excludeWorkspaces: deps.settings.excludeWorkspaces,
+          excludeIds: new Set(plan.excluded),
+        })
+      : undefined
   const tidyIds = new Set((tidyPlan?.entries ?? []).map((entry) => entry.id))
   const byId = new Map(local.map((session) => [session.id, session]))
   /** 这台机器的格子名（删除、写索引与整理都要用，先算好）。 */
@@ -2376,13 +2382,13 @@ export async function applyPreparedSync(
    */
   for (const id of plan.blank) ownEntries.delete(id)
   /*
-   * 被排除的那些也从自己这份索引里撤下来。
+   * 被排除的那些**留在**自己这份索引里（不撤条目、不删包）。
    *
-   * 索引说的是"我这台机器拿得出来的会话"：那块目录既然不参与同步，留着条目就是**替它做广告**——别的
-   * 机器会照常把它拉走，而本机下一次不会再更新它（远端那份从此停在旧代次上，谁也不解释）。远端那些
-   * 包不在这里删：那是「整理远端」那枚按钮的事（`tidy`），一次同步不该顺手删数据。
+   * 索引记的是"我这台机器已经交出去的会话"：撤掉条目会让别的机器下一次读库时以为这份没同步过——已经
+   * 拉过去的人还能留着，还没拉的人从此拉不到；本机再想把它交出去时别的机器也认不出这条曾经存在。排除
+   * 是"这台机器不再参与这一块"：不推新的、不拉、不整理、不补附件，但已经交出去的那份照旧算数。要真把
+   * 它从远端拿掉，就在不排除的那些机器上删掉那条会话再同步，走正常的墓碑。
    */
-  for (const id of plan.excluded) ownEntries.delete(id)
   for (const entry of replaceJobs) if (entry.machine !== ownDirName) ownEntries.delete(entry.id)
   /*
    * 老索引里的条目没有活动时间（版本 1 一个都没有，版本 2 记的是粗的那枚提问时间）。本机这条恰好与
@@ -2571,7 +2577,12 @@ export async function applyPreparedSync(
    * 它们的索引条目不是这一次写上去的，所以对象晚一步到位不构成"别的机器拉到一条图挂了的会话"。
    */
   if (port !== undefined && deps.pushOnly !== true) {
-    const handled = new Set<string>([...pulled, ...replaced, ...pushed.map((entry) => entry.id)])
+    const handled = new Set<string>([
+      ...plan.excluded,
+      ...pulled,
+      ...replaced,
+      ...pushed.map((entry) => entry.id),
+    ])
     /*
      * 这一趟判成"两边一样"的会话：只有它们的本机副本与远端记录描述同一份内容，远端条目里那份附件
      * 清单才可以直接拿来用（见 `repairAttachments()`）。
@@ -3175,7 +3186,8 @@ function indexNeedsSettling(prepared: SyncPrepared, machineId: string): boolean 
   const own = prepared.remote.indexes.get(machineDirName(machineId))
   if (own === undefined) return false
   const present = new Set(prepared.local.map((session) => session.id))
-  return own.entries.some((entry) => !present.has(entry.id))
+  const excluded = new Set(prepared.plan.excluded)
+  return own.entries.some((entry) => !present.has(entry.id) && !excluded.has(entry.id))
 }
 
 export async function runAutoPush(
@@ -3223,7 +3235,13 @@ export async function runAutoPush(
      * "真的没事干"要连**整理**一起算：双向那一档即使一条都不用搬，自己那一格里可能躺着几份重复的包，
      * 那一趟仍然值得跑（否则那些包永远没人清）。只推那一档没有整理，条件与原来一样。
      */
-    const tidyPlan = mode === 'sync' ? planTidy(prepared.remote, deps.settings.machineId) : undefined
+    const tidyPlan =
+      mode === 'sync'
+        ? planTidy(prepared.remote, deps.settings.machineId, {
+            excludeWorkspaces: deps.settings.excludeWorkspaces,
+            excludeIds: new Set(prepared.plan.excluded),
+          })
+        : undefined
     const idle =
       prepared.plan.pushIds.length === 0 &&
       prepared.plan.blank.length === 0 &&
