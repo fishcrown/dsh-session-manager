@@ -46,6 +46,8 @@ import {
   type SyncFormSnapshot,
 } from './syncForm.ts'
 import type { Translate } from '../../shared/i18n/locales.ts'
+import { directoryTargetRows } from '../../shared/logic/planRows.ts'
+import { CandidatePanel } from '../../shared/ui/CandidatePanel.tsx'
 
 /** 问题的文案：码 → 句子（这一层才有语言）。 */
 function problemText(problem: MappingProblem, t: Translate): string {
@@ -157,7 +159,7 @@ export function SyncConfigForm({
   t,
   onSaved,
   remoteCwds = [],
-  localCwds,
+  localWorkspaces,
   machineDefault,
 }: {
   t: Translate
@@ -165,14 +167,14 @@ export function SyncConfigForm({
   /** 上次同步的计划里见过的远端 cwd：给"远端"那一栏当候选，省得手抄一条长路径。 */
   remoteCwds?: readonly string[]
   /**
-   * 这台机器上登记的工作区目录：给「不同步的工作区」那一栏当候选。
+   * 这台机器上登记的工作区（目录与名称）：给「不同步的工作区」那一栏当候选。
    *
    * 与 `remoteCwds` 分开两份：两栏问的不是同一件事——一栏是"别人记下的路径"，一栏是"我这台机器上的目录"。
    * 混成一份候选，用户很可能把别的机器的盘符填进排除表，那一条在这儿永远匹配不上。
    *
    * 必填：漏传时那一栏只是悄悄没有候选，页面上看不出少了东西，所以让类型检查来拦。
    */
-  localCwds: readonly string[]
+  localWorkspaces: ReadonlyArray<{ readonly path: string; readonly title: string }>
   /**
    * 机器名那一栏的**缺省值**（宿主解析出来的：没配就是主机名）。
    *
@@ -200,6 +202,8 @@ export function SyncConfigForm({
   const [testResult, setTestResult] = React.useState<SyncTestResponse | null>(null)
   /** 那次测试请求本身没走通（宿主没配同步、连接断了）时的原话；与上面的"测出来的结论"是两件事。 */
   const [testError, setTestError] = React.useState<string | undefined>(undefined)
+  /** 「不同步的工作区」里开着候选面板的那一行；-1 = 都收着（同一时刻只开一份）。 */
+  const [pickingExclude, setPickingExclude] = React.useState(-1)
 
   // 订阅：宿主那边配置一变（别处改了同一份文档、或保存被接受）就重新投影。没装读写面时订阅不了，
   // 也就没有别的来路会改这一份，因此不必假装订阅。
@@ -297,6 +301,8 @@ export function SyncConfigForm({
     setFailed(false)
     clearTest()
     setDraft({ ...view, exclude: view.exclude.filter((_row, at) => at !== index) })
+    // 行号跟着变了：收起面板，免得它开到下一行去。
+    setPickingExclude(-1)
   }
   const editPassword = (text: string): void => {
     setFailed(false)
@@ -493,30 +499,54 @@ export function SyncConfigForm({
         {view.exclude.length > 0 && (
           <div className="dsm-mapRows">
             {view.exclude.map((row, index) => (
-              <div className="dsm-mapRow" key={index}>
-                <Input
-                  className="dsm-settingInput"
-                  type="text"
-                  list={localCwds.length > 0 ? 'dsm-excludeLocalCwds' : undefined}
-                  aria-label={t('sync.exclude.label', { line: index + 1 })}
-                  placeholder="/opt/work/scratch"
-                  value={row}
-                  onChange={(event) => editExclude(index, event.target.value)}
-                />
-                {/* 删掉这一行：只改草稿，不动已保存的配置。 */}
-                <Button variant="outline" size="sm" onClick={() => removeExclude(index)}>
-                  {t('sync.exclude.remove')}
-                </Button>
-              </div>
+              <React.Fragment key={index}>
+                <div className="dsm-mapRow">
+                  <Input
+                    className="dsm-settingInput"
+                    type="text"
+                    aria-label={t('sync.exclude.label', { line: index + 1 })}
+                    placeholder="/opt/work/scratch"
+                    value={row}
+                    onChange={(event) => editExclude(index, event.target.value)}
+                  />
+                  {/*
+                    从登记过的工作区里挑：点开的是迁移 / 导入那两处目录字段用的同一份候选面板。不用原生
+                    datalist——那份下拉由浏览器画，字体、间距与深浅主题都不受控，也只放得下一串路径。
+                    一个工作区都没登记时不摆这枚按钮，手填照旧。
+                  */}
+                  {localWorkspaces.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`${t('sync.exclude.label', { line: index + 1 })}：${t('sync.exclude.pick')}`}
+                      aria-expanded={pickingExclude === index}
+                      onClick={() => setPickingExclude(pickingExclude === index ? -1 : index)}
+                    >
+                      {t('sync.exclude.pick')}
+                    </Button>
+                  )}
+                  {/* 删掉这一行：只改草稿，不动已保存的配置。 */}
+                  <Button variant="outline" size="sm" onClick={() => removeExclude(index)}>
+                    {t('sync.exclude.remove')}
+                  </Button>
+                </div>
+                {pickingExclude === index && (
+                  <CandidatePanel
+                    t={t}
+                    label={t('sync.exclude.label', { line: index + 1 })}
+                    rows={directoryTargetRows(localWorkspaces)}
+                    value={row}
+                    noMatch={t('sync.exclude.noMatch')}
+                    onPick={(path) => {
+                      editExclude(index, path)
+                      setPickingExclude(-1)
+                    }}
+                    onClose={() => setPickingExclude(-1)}
+                  />
+                )}
+              </React.Fragment>
             ))}
           </div>
-        )}
-        {localCwds.length > 0 && (
-          <datalist id="dsm-excludeLocalCwds">
-            {localCwds.map((cwd) => (
-              <option key={cwd} value={cwd} />
-            ))}
-          </datalist>
         )}
         <div className="dsm-controls">
           <Button variant="outline" size="sm" onClick={addExclude}>

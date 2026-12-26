@@ -345,7 +345,7 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 | `src/client/shared/ui/sessionList.tsx` | 列表外壳（行、列表框、筛选标签与搜索框、那对「全选 / 清空」）。 |
 | `src/client/shared/ui/DirectoryField.tsx` | 那枚目录值控件（值 +「手输路径」+ 上面那两份列表，迁移的目标与导入的目标目录共用它，展开状态由 `useDirectoryFields()` 交给页面持有，所以一页里同一时刻只有一个面板开着）。 |
 | `src/client/shared/ui/DirectoryPicker.tsx` | 页面内的目录浏览框。 |
-| `src/client/shared/ui/CandidatePanel.tsx` | 目录字段那份候选项列表（与浏览框同一套皮，两边互相切）。 |
+| `src/client/shared/ui/CandidatePanel.tsx` | 目录字段那份候选项列表（与浏览框同一套皮，两边互相切）；插件页「不同步的工作区」那一栏的「选择…」点开的也是它。 |
 
 #### `shared/logic/`：与操作无关的纯逻辑
 

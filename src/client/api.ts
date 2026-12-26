@@ -121,10 +121,10 @@ export interface MetaResponse {
    */
   sync?: SyncInfo | null
   /**
-   * 这台机器上登记的工作区目录：「不同步的工作区」那一栏的候选。
+   * 这台机器上登记的工作区目录与名称：「不同步的工作区」那一栏的候选。
    * 缺字段（旧宿主）按空表处理——那一栏退回手填。
    */
-  workspaceDirs?: string[]
+  workspaceDirs?: Array<{ path: string; title: string }>
 }
 
 /**

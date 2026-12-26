@@ -387,7 +387,7 @@ test('GET /meta：位置与能力位先答出来，一条会话都不读', async
     attachments: false,
     sync: { url: 'https://dav.example/dsh', machineId: 'laptop', mappings: 2 },
     // 设置页「不同步的工作区」那一栏的候选：注册表里登记的目录。
-    workspaceDirs: [CWD_A],
+    workspaceDirs: [{ path: CWD_A, title: 'a' }],
   })
   assert.equal(touched, 0, '/meta 不该读标题、也不该问项目身份')
 
@@ -420,7 +420,10 @@ test('GET /meta 的 workspaceDirs：按注册表顺序去重；注册表读不�
     assert.equal(captured.status, 200)
     return payload(captured)['workspaceDirs']
   }
-  assert.deepEqual(await read(), [CWD_B, CWD_A])
+  assert.deepEqual(await read(), [
+    { path: CWD_B, title: 'b' },
+    { path: CWD_A, title: 'a' },
+  ])
 
   // 注册表不在：候选没有就没有，位置与能力位照样答得出来。
   rmSync(sandbox.registryPath)

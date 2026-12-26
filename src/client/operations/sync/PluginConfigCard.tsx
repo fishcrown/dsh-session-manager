@@ -73,7 +73,7 @@ export function PluginConfigCard({ view, t }: PluginConfigCardProps): React.Reac
       <SyncConfigForm
         t={t}
         remoteCwds={[]}
-        localCwds={meta?.workspaceDirs ?? []}
+        localWorkspaces={meta?.workspaceDirs ?? []}
         {...(meta?.sync == null ? {} : { machineDefault: meta.sync.machineId })}
         onSaved={() => panelEvents.refresh()}
       />

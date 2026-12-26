@@ -38,7 +38,7 @@ import type { EffectMode, CheckpointWarmPort, DecodeAll, HostRegistryPort, Progr
 import { lastRunView, type SyncRunRecord } from './operations/sync/sync-state.ts'
 import { createRemoteWriteGate, type RemoteWriteGate } from './operations/sync/remote-write.ts'
 import { readBody, sendEvent, sendEventStream, sendJson, streamResult } from './shared/http/respond.ts'
-import { loadRegistry, summarizeSessions, summarizeWorkspaces, workspaceDirsOf } from './shared/http/view.ts'
+import { loadRegistry, summarizeSessions, summarizeWorkspaces, workspaceDirsOf, type WorkspaceDir } from './shared/http/view.ts'
 import { createSessionMetaResolver, type SessionMeta } from './shared/visibility.ts'
 
 /** 本插件占用的路由前缀。 */
@@ -125,7 +125,7 @@ interface MetaFacts {
    */
   sync: (SyncInfo & { lastRun?: SyncRunRecord }) | null
   /** 注册表里登记的工作区目录：设置页「不同步的工作区」那一栏的候选（见 `workspaceDirsOf()`）。 */
-  workspaceDirs: string[]
+  workspaceDirs: WorkspaceDir[]
 }
 
 /** 依赖（都可注入，便于测试）。 */
