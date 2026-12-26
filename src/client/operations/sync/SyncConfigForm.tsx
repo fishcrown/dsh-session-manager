@@ -157,7 +157,7 @@ export function SyncConfigForm({
   t,
   onSaved,
   remoteCwds = [],
-  localCwds = [],
+  localCwds,
   machineDefault,
 }: {
   t: Translate
@@ -165,12 +165,14 @@ export function SyncConfigForm({
   /** 上次同步的计划里见过的远端 cwd：给"远端"那一栏当候选，省得手抄一条长路径。 */
   remoteCwds?: readonly string[]
   /**
-   * 本机见过的 cwd（这台机器上的工作区目录）：给「不同步的工作区」那一栏当候选。
+   * 这台机器上登记的工作区目录：给「不同步的工作区」那一栏当候选。
    *
    * 与 `remoteCwds` 分开两份：两栏问的不是同一件事——一栏是"别人记下的路径"，一栏是"我这台机器上的目录"。
    * 混成一份候选，用户很可能把别的机器的盘符填进排除表，那一条在这儿永远匹配不上。
+   *
+   * 必填：漏传时那一栏只是悄悄没有候选，页面上看不出少了东西，所以让类型检查来拦。
    */
-  localCwds?: readonly string[]
+  localCwds: readonly string[]
   /**
    * 机器名那一栏的**缺省值**（宿主解析出来的：没配就是主机名）。
    *
@@ -210,7 +212,7 @@ export function SyncConfigForm({
   const section = syncSectionOf(snapshot)
   React.useEffect(() => {
     setDraft((current) => current ?? draftFrom(syncSectionOf(api?.getSnapshot())))
-    // 依赖里带着 `excludeWorkspaces`：磁盘上那一项变了（这一份或别的窗口改的），没草稿的时侯草稿要跟着走。
+    // 依赖里带着 `excludeWorkspaces`：磁盘上那一项变了（这一份或别的窗口改的），没草稿的时候草稿要跟着走。
   }, [api, section.url, section.machineId, section.username, section.timeoutMs, section.mapping, section.excludeWorkspaces])
 
   // 密码写进哪个引用名由**插件配置**决定（表单上没有那一栏，与官方那些要密钥的卡片同一个标准：
@@ -497,7 +499,7 @@ export function SyncConfigForm({
                   type="text"
                   list={localCwds.length > 0 ? 'dsm-excludeLocalCwds' : undefined}
                   aria-label={t('sync.exclude.label', { line: index + 1 })}
-                  placeholder="D:\\dev\\scratch"
+                  placeholder="/opt/work/scratch"
                   value={row}
                   onChange={(event) => editExclude(index, event.target.value)}
                 />

@@ -241,4 +241,18 @@ export function summarizeWorkspaces(
   })
 }
 
+/**
+ * 注册表里登记的工作区目录（主目录，按注册表顺序、去重）。
+ *
+ * 给设置页「不同步的工作区」那一栏当候选（`/meta` 的 `workspaceDirs`）。只读注册表这一份小 JSON，不扫
+ * 会话库、也不逐个 stat：候选只是省得手抄路径，点一下设置页不该为它等一次扫库。
+ * @param registry 注册表；读不到时是 `null`。
+ * @returns 目录表；读不到注册表时是空表（那一栏退回手填）。
+ */
+export function workspaceDirsOf(registry: WorkspaceRegistryState | null): string[] {
+  if (registry === null) return []
+  const dirs = registry.global.workspaceIds.map((id) => mainDirectoryOf(registry, id))
+  return [...new Set(dirs.filter((dir) => dir !== undefined))]
+}
+
 /** 读 JSON 请求体；迁移/回滚这类请求很小，给 1 MiB 上限就够（大文件走 readBody 的默认上限）。 */

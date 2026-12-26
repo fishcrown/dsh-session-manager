@@ -120,6 +120,11 @@ export interface MetaResponse {
    * 缺字段（旧宿主）同样按"没配置"处理。
    */
   sync?: SyncInfo | null
+  /**
+   * 这台机器上登记的工作区目录：「不同步的工作区」那一栏的候选。
+   * 缺字段（旧宿主）按空表处理——那一栏退回手填。
+   */
+  workspaceDirs?: string[]
 }
 
 /**
